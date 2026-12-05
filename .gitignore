@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+config/database.local.php
+*.log
+*.sql.gz
+*.bak
+*.tmp
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/

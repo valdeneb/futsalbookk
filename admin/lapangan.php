@@ -1,0 +1,26 @@
+<?php
+require_once __DIR__.'/../config/database.php';require_once __DIR__.'/../includes/functions.php';require_login('admin');
+$error='';
+if($_SERVER['REQUEST_METHOD']==='POST'){
+ if(!verify_csrf())$error='Permintaan tidak valid.';
+ else{
+  $action=$_POST['action']??'';$id=(int)($_POST['id_lapangan']??0);
+  try{
+   if($action==='create'||$action==='update'){
+    $nama=trim($_POST['nama_lapangan']??'');$harga=(int)($_POST['harga_per_jam']??0);$desc=trim($_POST['deskripsi']??'');$status=$_POST['status']??'aktif';
+    if($nama===''||$harga<=0||!in_array($status,['aktif','nonaktif'],true))throw new Exception('Data lapangan tidak valid.');
+    if($action==='create'){$s=$pdo->prepare("INSERT INTO lapangan(nama_lapangan,harga_per_jam,deskripsi,foto,status) VALUES(?,?,?,?,?)");$s->execute([$nama,$harga,$desc,'lapangan-default.svg',$status]);flash('success','Lapangan berhasil ditambahkan');}
+    else{$s=$pdo->prepare("UPDATE lapangan SET nama_lapangan=?,harga_per_jam=?,deskripsi=?,status=? WHERE id_lapangan=?");$s->execute([$nama,$harga,$desc,$status,$id]);flash('success','Lapangan berhasil diperbarui');}
+   }elseif($action==='delete'){
+    $used=$pdo->prepare("SELECT COUNT(*) FROM pemesanan WHERE id_lapangan=?");$used->execute([$id]);
+    if($used->fetchColumn()>0){$pdo->prepare("UPDATE lapangan SET status='nonaktif' WHERE id_lapangan=?")->execute([$id]);flash('warning','Lapangan memiliki riwayat transaksi dan dinonaktifkan, bukan dihapus.');}
+    else{$pdo->prepare("DELETE FROM lapangan WHERE id_lapangan=?")->execute([$id]);flash('success','Lapangan berhasil dihapus');}
+   }
+  }catch(Exception $e){$error=$e->getMessage();}
+  if(!$error){header('Location: lapangan.php');exit;}
+ }
+}
+$rows=$pdo->query("SELECT * FROM lapangan ORDER BY id_lapangan")->fetchAll();
+$edit=null;if(isset($_GET['edit'])){$q=$pdo->prepare("SELECT * FROM lapangan WHERE id_lapangan=?");$q->execute([(int)$_GET['edit']]);$edit=$q->fetch();}
+?>
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Data Lapangan</title><link href="../assets/vendor/bootstrap/bootstrap.min.css?v=202611191950" rel="stylesheet"><link href="../assets/vendor/bootstrap-icons/font/bootstrap-icons.css?v=202611191950" rel="stylesheet"><link href="../assets/css/style.css?v=202611191950" rel="stylesheet"></head><body><div class="admin-layout"><?php include __DIR__.'/../includes/sidebar.php'; ?><main class="admin-main"><div class="d-flex justify-content-between align-items-center mb-4"><h1 class="h3 mb-0">Data Lapangan</h1></div><?php if($error):?><div class="alert alert-danger"><?= e($error) ?></div><?php endif;?><?php render_flash();?><div class="row g-4"><div class="col-lg-8"><div class="table-card table-responsive"><table class="table align-middle"><thead><tr><th>Foto</th><th>Nama</th><th>Harga</th><th>Status</th><th>Aksi</th></tr></thead><tbody><?php foreach($rows as$r):?><tr><td><img class="court-thumb" src="../assets/images/<?= e($r['foto']) ?>" alt="Foto <?= e($r['nama_lapangan']) ?>"></td><td><strong><?= e($r['nama_lapangan']) ?></strong></td><td><?= rupiah($r['harga_per_jam']) ?></td><td><span class="badge <?= $r['status']==='aktif'?'bg-success':'bg-secondary' ?>"><?= ucfirst($r['status']) ?></span></td><td class="d-flex gap-1"><a class="btn btn-outline-primary btn-sm" href="?edit=<?= $r['id_lapangan'] ?>"><i class="bi bi-pencil"></i></a><form method="post" onsubmit="return confirm('Hapus atau nonaktifkan lapangan ini?')"><?php csrf_field();?><input type="hidden" name="action" value="delete"><input type="hidden" name="id_lapangan" value="<?= $r['id_lapangan'] ?>"><button class="btn btn-outline-danger btn-sm"><i class="bi bi-trash"></i></button></form></td></tr><?php endforeach;?></tbody></table></div></div><div class="col-lg-4"><div class="table-card"><h2 class="h5"><?= $edit?'Ubah Lapangan':'Tambah Lapangan' ?></h2><form method="post" class="mt-3"><?php csrf_field();?><input type="hidden" name="action" value="<?= $edit?'update':'create' ?>"><?php if($edit):?><input type="hidden" name="id_lapangan" value="<?= $edit['id_lapangan'] ?>"><?php endif;?><div class="mb-3"><label class="form-label">Nama lapangan</label><input class="form-control" name="nama_lapangan" value="<?= e($edit['nama_lapangan']??'') ?>" required></div><div class="mb-3"><label class="form-label">Harga per jam</label><input type="number" class="form-control" name="harga_per_jam" value="<?= e($edit['harga_per_jam']??100000) ?>" required></div><div class="mb-3"><label class="form-label">Deskripsi</label><textarea class="form-control" name="deskripsi"><?= e($edit['deskripsi']??'') ?></textarea></div><div class="mb-3"><label class="form-label">Status</label><select class="form-select" name="status"><option value="aktif">Aktif</option><option value="nonaktif" <?= ($edit['status']??'')==='nonaktif'?'selected':'' ?>>Nonaktif</option></select></div><button class="btn btn-success w-100">Simpan</button><?php if($edit):?><a href="lapangan.php" class="btn btn-outline-secondary w-100 mt-2">Batal</a><?php endif;?></form></div></div></div></main></div><script src="../assets/vendor/bootstrap/bootstrap.bundle.min.js"></script></body></html>
